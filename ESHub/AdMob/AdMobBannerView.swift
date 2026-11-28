@@ -6,19 +6,16 @@
 //
 
 import SwiftUI
-import UIKit
 import GoogleMobileAds
 
 struct AdMobBannerView: UIViewRepresentable {
     func makeUIView(context: Context) -> BannerView {
         let banner = BannerView(adSize: AdSizeBanner)
         banner.adUnitID = AppConfiguration.bannerAdUnitID
-        banner.rootViewController = UIApplication.shared.windows.first?.rootViewController
+        banner.rootViewController = UIApplication.shared.topViewController
         banner.load(Request())
         return banner
     }
-    
-    func updateUIView(_ uiView: BannerView, context: Context) {
-        
-    }
+
+    func updateUIView(_ uiView: BannerView, context: Context) {}
 }

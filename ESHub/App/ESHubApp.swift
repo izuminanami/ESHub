@@ -25,16 +25,19 @@ struct ESHubApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var store = Store()
     @StateObject private var router = AppRouter()
-    
+
     init() {
-        _ = NetworkManager.shared // 起動時にネットワーク状態の初期確認を促す(初回guard回避のため)
+        _ = NetworkManager.shared // 起動時にネットワーク状態の監視を開始する(初回guard回避のため)
     }
-    
+
     var body: some Scene {
         WindowGroup {
             HomeView()
                 .environmentObject(store)
                 .environmentObject(router)
+                .task {
+                    await store.loadProducts()
+                }
                 .onOpenURL { url in
                     Task {
                         await router.open(url: url)

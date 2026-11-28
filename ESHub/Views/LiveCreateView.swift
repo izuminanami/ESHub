@@ -8,110 +8,85 @@
 import SwiftUI
 
 struct LiveCreateView: View {
-    @ObservedObject  var interstitial = AdMobInterstitialView()
-    @StateObject private var store = Store()
-    @State private var isCreated = false
+    @EnvironmentObject private var store: Store
+    @StateObject private var interstitial = InterstitialAdManager()
     @State private var createdLive: LiveEvent?
-    @State private var liveName: String = ""
-    @State private var showAlert = false
-    @State private var alertMessage = ""
-    @State private var isButtonEnabled = true // 提出ボタン連打対策
-    private let spacerHeight: CGFloat = 50
-    
+    @State private var liveName = ""
+    @State private var alertMessage: String?
+    @State private var isSending = false // 作成ボタン連打対策
+
     var body: some View {
         NavigationStack {
-            ZStack {
-                Color("backgroundColor")
-                    .edgesIgnoringSafeArea(.all)
+            ScreenContainer {
                 VStack {
                     Spacer()
-                        .frame(height: spacerHeight)
-                    
+                        .frame(height: 50)
+
                     UnderlineTextFieldStyleComponent(title: "ライブ名", placeholder: "ex) 2025/5/1_ES大学軽音部_新歓ライブ", inputText: $liveName)
-                    
+
                     Text("日付、団体名、ライブタイトルなどを含めて被らないものにしてください")
                         .font(.subheadline)
                         .foregroundColor(.gray)
                         .padding(.horizontal)
-                    
+
                     Button {
-                        sendData()
+                        createLive()
                     } label: {
                         SmallButtonLabelComponent(text: "作成")
                     }
-                    .alert(isPresented: $showAlert) {
-                        Alert(title: Text("作成エラー"), message: Text(alertMessage), dismissButton: .default(Text("OK")))
-                    }
-                    .navigationDestination(isPresented: $isCreated) {
-                        if let createdLive {
-                            LiveCreateCompleteView(live: createdLive)
-                        }
-                    }
-                    .onAppear() {
-                        interstitial.loadInterstitial()
-                    }.disabled(!isButtonEnabled)
-                    
+                    .disabled(isSending)
+
                     Spacer()
                 }
-                
-                if isButtonEnabled == false {
-                    Color.black.opacity(0.5)
-                        .edgesIgnoringSafeArea(.all)
-                    ProgressView("Please wait...")
-                }
-                if !store.isPurchased {
-                    AdBannerContainerView()
+
+                if isSending {
+                    LoadingOverlay()
                 }
             }
             .hideKeyboardOnTap()
+            .alert("作成エラー", isPresented: $alertMessage.isPresent()) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(alertMessage ?? "")
+            }
+            .navigationDestination(unwrapping: $createdLive) { live in
+                LiveCreateCompleteView(live: live)
+            }
+            .onAppear {
+                interstitial.load()
+            }
         }
         .navigationTitle("ライブを開催する")
     }
-    
-    func sendData() {
-        guard isButtonEnabled else {
+
+    private func createLive() {
+        guard !isSending else {
             return
         }
-        
-        isButtonEnabled = false
-        
-        let trimmedLiveName = liveName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let trimmedLiveName = liveName.trimmed
         guard NetworkManager.shared.isConnected else {
             alertMessage = "ネットワークに接続されていません"
-            showAlert = true
-            isButtonEnabled = true
             return
         }
         guard !trimmedLiveName.isEmpty else {
             alertMessage = "ライブ名を入力してください"
-            showAlert = true
-            isButtonEnabled = true
             return
         }
-        
+
+        isSending = true
         Task {
+            defer { isSending = false }
             do {
-                let live = try await FirestoreManager.shared.createLive(
-                    name: trimmedLiveName
-                )
-                
-                await MainActor.run {
-                    liveName = live.name
-                    createdLive = live
-                    isCreated = true
-                    
-                    if !store.isPurchased {
-                        interstitial.presentInterstitial() // インタースティシャル広告表示
-                    }
-                    isButtonEnabled = true
+                let live = try await FirestoreManager.shared.createLive(name: trimmedLiveName)
+                liveName = live.name
+                createdLive = live
+
+                if !store.isPurchased {
+                    interstitial.present()
                 }
             } catch {
-                await MainActor.run {
-                    alertMessage = "作成失敗：\(error.localizedDescription)"
-                    showAlert = true
-                    
-                    isButtonEnabled = true // 提出ボタン使用可能に。
-                }
+                alertMessage = "作成失敗：\(error.localizedDescription)"
             }
         }
     }
@@ -119,4 +94,5 @@ struct LiveCreateView: View {
 
 #Preview {
     LiveCreateView()
+        .environmentObject(Store())
 }

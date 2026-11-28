@@ -7,16 +7,12 @@
 
 import SwiftUI
 
-public struct MiddleButtonLabelComponent: View {
-    private var text: String
-    
-    public init(text: String) {
-        self.text = text
-    }
-    
-    public var body: some View {
+struct MiddleButtonLabelComponent: View {
+    let text: String
+
+    var body: some View {
         RoundedRectangle(cornerRadius: 90)
-            .fill(Color("primaryButtonColor"))
+            .fill(Color.primaryButton)
             .frame(width: UIScreen.main.bounds.size.width / 2.6, height: UIScreen.main.bounds.size.height / 15)
             .shadow(radius: 5)
             .overlay(Text(text).font(.title3))

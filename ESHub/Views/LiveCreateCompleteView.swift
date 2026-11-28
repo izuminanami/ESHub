@@ -8,60 +8,54 @@
 import SwiftUI
 
 struct LiveCreateCompleteView: View {
-    @StateObject private var store = Store()
-    @State private var isShareSheetPresentedForPerformers = false
-    @State private var isShareSheetPresentedForManagers = false
+    @State private var shareText: String?
     let live: LiveEvent
-    
+
     var body: some View {
         NavigationStack {
-            ZStack {
-                Color("backgroundColor")
-                    .edgesIgnoringSafeArea(.all)
+            ScreenContainer {
                 VStack(spacing: 30) {
                     Text("作成完了")
                         .font(.title)
-                    
+
                     HStack {
                         Button {
-                            isShareSheetPresentedForManagers = true
+                            shareText = live.manageShareMessage
                         } label: {
                             MiddleButtonLabelComponent(text: "管理URL共有")
                         }
-                        .sheet(isPresented: $isShareSheetPresentedForManagers) {
-                            ShareSheet(activityItems: [
-                                "「\(live.name)」の応募管理URLです。\n主催者のみで共有してください。\n\(live.manageURL.absoluteString)"
-                            ])
-                        }
-                        
+
                         Button {
-                            isShareSheetPresentedForPerformers = true
+                            shareText = live.entryShareMessage
                         } label: {
                             MiddleButtonLabelComponent(text: "応募URL共有")
                         }
-                        .sheet(isPresented: $isShareSheetPresentedForPerformers) {
-                            ShareSheet(activityItems: [
-                                "「\(live.name)」のエントリーを開始しました。\nURLから提出してください。\n\(live.entryURL.absoluteString)\nインストール: https://apps.apple.com/jp/app/eshub/id6745217075"
-                            ])
-                        }
                     }
-                    
-                    NavigationLink {
-                        HomeView()
-                    } label: {
-                        Text("ホームに戻る").font(.title3)
-                            .foregroundColor(Color("primaryButtonColor"))
-                    }
-                }
-                if !store.isPurchased {
-                    AdBannerContainerView()
+
+                    BackToHomeLink()
                 }
             }
+            .shareSheet(text: $shareText)
         }
         .navigationBarBackButtonHidden()
     }
 }
 
+/// 完了画面からホームへ戻るリンク
+struct BackToHomeLink: View {
+    var body: some View {
+        NavigationLink {
+            HomeView()
+        } label: {
+            Text("ホームに戻る")
+                .font(.title3)
+                .foregroundColor(.primaryButton)
+        }
+    }
+}
+
 #Preview {
     LiveCreateCompleteView(live: LiveEvent(id: "preview-live", name: "模擬データ"))
+        .environmentObject(Store())
+        .environmentObject(AppRouter())
 }

@@ -8,241 +8,175 @@
 import SwiftUI
 
 struct ReceiveListView: View {
-    @StateObject private var store = Store()
     @Environment(\.editMode) private var editMode
-    @State private var isShareSheetPresentedForPerformers = false
+    @State private var entries: [LiveEntry] = []
     @State private var isLoading = true
-    @State private var isShowingActionSheet = false
-    @State private var filteredEntries: [LiveEntry] = []
-    @State private var selectedTime = Date() // 選択された開始時間を保持
-    @State private var selectedBreakTime: Int = 10
-    
+    @State private var isShowingExportDialog = false
+    @State private var shareText: String?
+    @State private var startTime = Date()
+    @State private var breakMinutes = 10
+
     let live: LiveEvent
-    private let orderKey: String
-    
-    init(live: LiveEvent) {
-        self.live = live
-        self.orderKey = "sortedOrder_\(live.id)"
+
+    /// 並べ替えた順番を端末に保存するキー
+    private var orderKey: String {
+        "sortedOrder_\(live.id)"
     }
-    
+
     var body: some View {
         NavigationStack {
-            ZStack {
-                Color("backgroundColor")
-                    .edgesIgnoringSafeArea(.all)
-                
+            ScreenContainer {
                 if isLoading {
                     ProgressView("loading...")
-                } else if filteredEntries.isEmpty {
-                    VStack(spacing: 30) {
-                        Text("提出されたESはありません")
-                        
-                        Button {
-                            isShareSheetPresentedForPerformers = true
-                        } label: {
-                            MiddleButtonLabelComponent(text: "告知をする")
-                        }
-                        .sheet(isPresented: $isShareSheetPresentedForPerformers) {
-                            ShareSheet(activityItems: [
-                                "「\(live.name)」のエントリーを開始しました。\nURLから提出してください。\n\(live.entryURL.absoluteString)\nインストール: https://apps.apple.com/jp/app/eshub/id6745217075"
-                            ])
-                        }
-                    }
+                } else if entries.isEmpty {
+                    emptyView
                 } else {
-                    VStack {
-                        HStack(alignment: .top) {
-                            VStack (alignment: .leading){
-                                HStack {
-                                    Text("開始時間：")
-                                        .lineLimit(1)
-                                    DatePicker("", selection: $selectedTime, displayedComponents: .hourAndMinute)
-                                        .datePickerStyle(.compact)
-                                        .frame(width: 40)
-                                }
-                                HStack {
-                                    Text("転換時間：")
-                                        .lineLimit(1)
-                                    Spacer()
-                                    Picker("", selection: $selectedBreakTime) {
-                                        ForEach(0..<31) { number in
-                                            Text("\(number)").tag(number)
-                                        }
-                                    }
-                                    .pickerStyle(.wheel)
-                                    .frame(width: 50, height: 50)
-                                    Text("分")
-                                }
-                            }
-                            .padding()
-                            
-                            Spacer()
-                            
-                            Button {
-                                filteredEntries.sort {
-                                    $0.totalDurationSeconds < $1.totalDurationSeconds
-                                }
-                                saveOrder()
-                            } label: {
-                                Text("おまかせ並べ替え")
-                                    .foregroundColor(Color("primaryButtonColor"))
-                            }
-                        }
-                        .padding()
-                        
-                        List {
-                            ForEach(filteredEntries) { entry in
-                                NavigationLink {
-                                    ReceiveDetailView(entry: entry)
-                                } label: {
-                                    HStack {
-                                        Text(entry.bandName)
-                                        Spacer()
-                                            .padding()
-                                        Text(entry.totalDurationText)
-                                            .font(.subheadline)
-                                            .foregroundColor(.gray)
-                                    }
-                                }
-                            }
-                            .onMove(perform: editMode?.wrappedValue.isEditing == true ? moveItem : nil)
-                        }
-                        .scrollContentBackground(.hidden)
-                        .background(Color("backgroundColor"))
-                        
-                        Button {
-                            isShowingActionSheet = true
-                        } label: {
-                            SmallButtonLabelComponent(text: "出力")
-                        }
-                        .actionSheet(isPresented: $isShowingActionSheet) {
-                            ActionSheet(
-                                title: Text(""),
-                                message: Text(""),
-                                buttons: [
-                                    .default(Text("タイムテーブルを出力")) {
-                                        exportTimeTable()
-                                    },
-                                    .default(Text("音響要望のみを出力")) {
-                                        exportSoundRequests()
-                                    },
-                                    .default(Text("照明要望のみを出力")) {
-                                        exportLightRequests()
-                                    },
-                                    .cancel()
-                                ]
-                            )
-                        }
-                        
-                        Spacer()
-                            .frame(height: 70)
-                    }
-                }
-                if !store.isPurchased {
-                    AdBannerContainerView()
+                    entryListView
                 }
             }
+            .shareSheet(text: $shareText)
             .task {
-                await loadData()
+                await loadEntries()
             }
         }
         .navigationTitle("参加バンドリスト")
         .toolbar {
-            if !filteredEntries.isEmpty {
+            if !entries.isEmpty {
                 EditButton()
             }
         }
     }
-    
-    private func loadData() async {
+
+    // MARK: - Subviews
+
+    private var emptyView: some View {
+        VStack(spacing: 30) {
+            Text("提出されたESはありません")
+
+            Button {
+                shareText = live.entryShareMessage
+            } label: {
+                MiddleButtonLabelComponent(text: "告知をする")
+            }
+        }
+    }
+
+    private var entryListView: some View {
+        VStack {
+            timeTableSettings
+                .padding()
+
+            List {
+                ForEach(entries) { entry in
+                    NavigationLink {
+                        ReceiveDetailView(entry: entry)
+                    } label: {
+                        HStack {
+                            Text(entry.bandName)
+                            Spacer()
+                                .padding()
+                            Text(entry.totalDurationText)
+                                .font(.subheadline)
+                                .foregroundColor(.gray)
+                        }
+                    }
+                }
+                .onMove(perform: editMode?.wrappedValue.isEditing == true ? moveEntry : nil)
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.background)
+
+            Button {
+                isShowingExportDialog = true
+            } label: {
+                SmallButtonLabelComponent(text: "出力")
+            }
+            .confirmationDialog("", isPresented: $isShowingExportDialog) {
+                Button("タイムテーブルを出力") {
+                    shareText = EntryExporter.timeTable(entries: entries, startTime: startTime, breakMinutes: breakMinutes)
+                }
+                Button("音響要望のみを出力") {
+                    shareText = EntryExporter.soundRequests(entries: entries)
+                }
+                Button("照明要望のみを出力") {
+                    shareText = EntryExporter.lightingRequests(entries: entries)
+                }
+            }
+
+            Spacer()
+                .frame(height: 70)
+        }
+    }
+
+    private var timeTableSettings: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading) {
+                HStack {
+                    Text("開始時間：")
+                        .lineLimit(1)
+                    DatePicker("", selection: $startTime, displayedComponents: .hourAndMinute)
+                        .datePickerStyle(.compact)
+                        .frame(width: 40)
+                }
+                HStack {
+                    Text("転換時間：")
+                        .lineLimit(1)
+                    Spacer()
+                    Picker("", selection: $breakMinutes) {
+                        ForEach(0..<31) { number in
+                            Text("\(number)").tag(number)
+                        }
+                    }
+                    .pickerStyle(.wheel)
+                    .frame(width: 50, height: 50)
+                    Text("分")
+                }
+            }
+            .padding()
+
+            Spacer()
+
+            Button {
+                entries.sort { $0.totalDurationSeconds < $1.totalDurationSeconds }
+                saveOrder()
+            } label: {
+                Text("おまかせ並べ替え")
+                    .foregroundColor(.primaryButton)
+            }
+        }
+    }
+
+    // MARK: - Actions
+
+    private func loadEntries() async {
         isLoading = true
+        defer { isLoading = false }
+
         do {
-            let entries = try await FirestoreManager.shared.fetchEntries(for: live)
-            
-            let savedOrder = UserDefaults.standard.stringArray(forKey: orderKey)
-            if let savedOrder = savedOrder {
-                filteredEntries = entries.sorted {
+            let fetched = try await FirestoreManager.shared.fetchEntries(for: live)
+            if let savedOrder = UserDefaults.standard.stringArray(forKey: orderKey) {
+                entries = fetched.sorted {
                     (savedOrder.firstIndex(of: $0.id) ?? Int.max) < (savedOrder.firstIndex(of: $1.id) ?? Int.max)
                 }
             } else {
-                filteredEntries = entries
+                entries = fetched
             }
         } catch {
             print("Error: \(error)")
         }
-        isLoading = false
     }
-    
-    private func moveItem(from source: IndexSet, to destination: Int) {
-        filteredEntries.move(fromOffsets: source, toOffset: destination)
+
+    private func moveEntry(from source: IndexSet, to destination: Int) {
+        entries.move(fromOffsets: source, toOffset: destination)
         saveOrder()
     }
-    
+
     private func saveOrder() {
-        let order = filteredEntries.map(\.id)
-        UserDefaults.standard.set(order, forKey: orderKey)
-    }
-    
-    private func exportTimeTable() {
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "HH:mm"
-        
-        var currentTime = selectedTime
-        
-        let timeTable = filteredEntries.map { entry in
-            let startStr = dateFormatter.string(from: currentTime)
-            let endTime = currentTime.addingTimeInterval(TimeInterval(entry.totalDurationSeconds))
-            let endStr = dateFormatter.string(from: endTime)
-            
-            currentTime = endTime.addingTimeInterval(TimeInterval(selectedBreakTime * 60)) // 転換時間を加えて次の開始時間を設定
-            
-            return "\(startStr)〜\(endStr)  \(entry.bandName)"
-        }.joined(separator: "\n")
-        
-        let activityVC = UIActivityViewController(activityItems: [timeTable], applicationActivities: nil)
-        
-        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-           let rootVC = windowScene.windows.first?.rootViewController {
-            rootVC.present(activityVC, animated: true)
-        }
-    }
-    
-    private func exportSoundRequests() {
-        let soundData = filteredEntries.map { entry in
-            let paired = entry.songs
-                .filter(\.hasTitle)
-                .map { "「\($0.title)」\($0.sound)" }
-                .joined(separator: "\n")
-            
-            return "- \(entry.bandName) \(entry.totalDurationText)\n\(paired)"
-        }.joined(separator: "\n\n")
-        
-        let activityVC = UIActivityViewController(activityItems: [soundData], applicationActivities: nil)
-        
-        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-           let rootVC = windowScene.windows.first?.rootViewController {
-            rootVC.present(activityVC, animated: true)
-        }
-    }
-    
-    private func exportLightRequests() {
-        let lightData = filteredEntries.map { entry in
-            let paired = entry.songs
-                .filter(\.hasTitle)
-                .map { "「\($0.title)」\($0.lighting)" }
-                .joined(separator: "\n")
-            
-            return "- \(entry.bandName) \(entry.totalDurationText)\n\(paired)"
-        }.joined(separator: "\n\n")
-        
-        let activityVC = UIActivityViewController(activityItems: [lightData], applicationActivities: nil)
-        
-        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-           let rootVC = windowScene.windows.first?.rootViewController {
-            rootVC.present(activityVC, animated: true)
-        }
+        UserDefaults.standard.set(entries.map(\.id), forKey: orderKey)
     }
 }
 
 #Preview {
     ReceiveListView(live: LiveEvent(id: "preview-live", name: "模擬データ"))
+        .environmentObject(Store())
 }

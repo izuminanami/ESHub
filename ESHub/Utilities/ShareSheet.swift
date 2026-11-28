@@ -1,5 +1,5 @@
 //
-//  ShareSheetManager.swift
+//  ShareSheet.swift
 //  ESHub
 //
 //  Created by 泉七海 on 2025/05/03.
@@ -15,4 +15,13 @@ struct ShareSheet: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
+extension View {
+    /// 共有するテキストがセットされたら共有シートを表示する
+    func shareSheet(text: Binding<String?>) -> some View {
+        sheet(isPresented: text.isPresent()) {
+            ShareSheet(activityItems: [text.wrappedValue ?? ""])
+        }
+    }
 }

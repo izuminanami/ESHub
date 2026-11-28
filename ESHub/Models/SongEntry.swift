@@ -14,14 +14,14 @@ struct SongEntry: Identifiable, Hashable {
     var second: Int
     var sound: String
     var lighting: String
-    
+
     init(
         id: UUID = UUID(),
-        title: String,
-        minute: Int,
-        second: Int,
-        sound: String,
-        lighting: String
+        title: String = "",
+        minute: Int = 0,
+        second: Int = 0,
+        sound: String = "",
+        lighting: String = ""
     ) {
         self.id = id
         self.title = title
@@ -30,14 +30,14 @@ struct SongEntry: Identifiable, Hashable {
         self.sound = sound
         self.lighting = lighting
     }
-    
+
     init?(data: [String: Any]) {
         guard let title = data["title"] as? String else {
             return nil
         }
-        
+
         let durationSeconds = data["durationSeconds"] as? Int ?? 0
-        
+
         self.init(
             title: title,
             minute: durationSeconds / 60,
@@ -46,25 +46,30 @@ struct SongEntry: Identifiable, Hashable {
             lighting: data["lightingRequest"] as? String ?? ""
         )
     }
-    
+
+    /// 提出フォームの空欄行
+    static func emptyRows(count: Int) -> [SongEntry] {
+        (0..<count).map { _ in SongEntry() }
+    }
+
     var durationInSeconds: Int {
         (minute * 60) + second
     }
-    
+
     var formattedDuration: String {
         String(format: "%d:%02d", minute, second)
     }
-    
+
     var hasTitle: Bool {
-        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !title.isBlank
     }
-    
+
     func firestoreData(displayOrder: Int) -> [String: Any] {
         [
-            "title": title.trimmingCharacters(in: .whitespacesAndNewlines),
+            "title": title.trimmed,
             "durationSeconds": durationInSeconds,
-            "soundRequest": sound.trimmingCharacters(in: .whitespacesAndNewlines),
-            "lightingRequest": lighting.trimmingCharacters(in: .whitespacesAndNewlines),
+            "soundRequest": sound.trimmed,
+            "lightingRequest": lighting.trimmed,
             "displayOrder": displayOrder
         ]
     }

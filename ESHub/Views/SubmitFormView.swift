@@ -8,77 +8,54 @@
 import SwiftUI
 
 struct SubmitFormView: View {
-    @ObservedObject  var interstitial = AdMobInterstitialView()
-    @StateObject private var store = Store()
-    @State private var showPicker = false
-    @State private var isSubmitted = false
+    @EnvironmentObject private var store: Store
+    @StateObject private var interstitial = InterstitialAdManager()
     @State private var entryURLText: String
-    @State private var bandName: String = ""
-    @State private var otherRequest: String = ""
-    @State private var se = "あり"
-    @State private var songs: [SongEntry] = (0..<10).map { _ in
-        SongEntry(title: "", minute: 0, second: 0, sound: "", lighting: "")
-    }
-    @State private var selectedSong: UUID?
-    @State private var members: [BandMember] = [
-        BandMember(role: "Vo.", name: ""),
-        BandMember(role: "Gt1.", name: ""),
-        BandMember(role: "Gt2.", name: ""),
-        BandMember(role: "Ba.", name: ""),
-        BandMember(role: "Dr.", name: ""),
-        BandMember(role: "Key.", name: "")
-    ]
-    @State private var showAlert = false
-    @State private var alertMessage = ""
-    @State private var isButtonEnabled = true // 提出ボタン連打対策
+    @State private var bandName = ""
+    @State private var songs = SongEntry.emptyRows(count: 10)
+    @State private var members = BandMember.defaultLineup
+    @State private var seEnabled = true
+    @State private var otherRequest = ""
+    @State private var editingSongID: UUID? // 時間ピッカーで編集中の曲
+    @State private var alertMessage: String?
+    @State private var isSending = false // 提出ボタン連打対策
+    @State private var isSubmitted = false
     let live: LiveEvent?
-    
+
     init(live: LiveEvent? = nil) {
         self.live = live
         _entryURLText = State(initialValue: live?.entryURL.absoluteString ?? "")
     }
-    
+
     var body: some View {
         GeometryReader { geometry in
             let formWidth = geometry.size.width / 1.5
             let titleFormWidth = geometry.size.width / 5
             let requestFormWidth = geometry.size.width / 4
-            let otherRequestFormWidth = geometry.size.width / 1.25
+
             NavigationStack {
-                ZStack {
-                    Color("backgroundColor")
-                        .edgesIgnoringSafeArea(.all)
+                ScreenContainer {
                     ScrollView {
                         Spacer()
                             .frame(height: 20)
-                        
+
                         if let live {
                             HStack {
                                 Text("ライブ名：")
                                 Text(live.name)
                                     .frame(width: formWidth, alignment: .leading)
-                                    .foregroundColor(Color("primaryButtonColor"))
+                                    .foregroundColor(.primaryButton)
                             }
                             .padding(.horizontal)
                         } else {
-                            HStack {
-                                Text("応募URL：")
-                                UnderlineTextFieldStyleComponent(title: nil, placeholder: "共有されたURLを入力してください", inputText: $entryURLText)
-                                    .frame(width: formWidth)
-                            }
-                            .padding(.horizontal)
+                            labeledField("応募URL：", placeholder: "共有されたURLを入力してください", text: $entryURLText, width: formWidth)
                         }
-                        
+
                         Spacer()
                             .frame(height: 20)
-                        
-                        HStack {
-                            Text("バンド名：")
-                            UnderlineTextFieldStyleComponent(title: nil, placeholder: "バンド名を入力してください", inputText: $bandName)
-                                .frame(width: formWidth)
-                        }
-                        .padding(.horizontal)
-                        
+
+                        labeledField("バンド名：", placeholder: "バンド名を入力してください", text: $bandName, width: formWidth)
+
                         HStack {
                             Spacer()
                                 .frame(width: 20)
@@ -92,238 +69,233 @@ struct SubmitFormView: View {
                                 .frame(width: requestFormWidth, alignment: .leading)
                         }
                         .padding()
-                        
+
                         ForEach($songs) { $song in
                             HStack {
-                                UnderlineTextFieldStyleComponent(title: nil, placeholder: "曲名", inputText: $song.title)
+                                UnderlineTextFieldStyleComponent(placeholder: "曲名", inputText: $song.title)
                                     .frame(width: titleFormWidth)
                                 Button("\(song.minute)分\(song.second)秒") {
-                                    selectedSong = song.id
-                                    withAnimation {
-                                        showPicker = true
-                                    }
+                                    withAnimation { editingSongID = song.id }
                                 }
-                                .foregroundColor(Color("primaryButtonColor"))
+                                .foregroundColor(.primaryButton)
                                 .frame(width: 80)
-                                UnderlineTextFieldStyleComponent(title: nil, placeholder: "音響要望", inputText: $song.sound)
+                                UnderlineTextFieldStyleComponent(placeholder: "音響要望", inputText: $song.sound)
                                     .frame(width: requestFormWidth)
-                                UnderlineTextFieldStyleComponent(title: nil, placeholder: "照明要望", inputText: $song.lighting)
+                                UnderlineTextFieldStyleComponent(placeholder: "照明要望", inputText: $song.lighting)
                                     .frame(width: requestFormWidth)
                             }
                             .padding(.horizontal)
                         }
-                        
+
                         Spacer()
                             .frame(height: 20)
-                        
+
                         Text("バンドメンバー")
                         Text("リーダーの名前の前に⭐︎をつけてください")
                             .font(.subheadline)
                             .foregroundColor(.gray)
-                        
+
                         ForEach($members) { $member in
                             HStack {
                                 Text(member.role)
                                     .frame(width: 50, alignment: .leading)
                                 Text(":")
-                                UnderlineTextFieldStyleComponent(title: nil, placeholder: "いない場合は空欄", inputText: $member.name)
+                                UnderlineTextFieldStyleComponent(placeholder: "いない場合は空欄", inputText: $member.name)
                                     .frame(width: formWidth)
                             }
                             .padding(.horizontal)
                         }
-                        
-                        // ToDoセット図を実装
-                        
+
+                        // ToDo: セット図を実装
+
                         Spacer()
                             .frame(height: 20)
-                        
+
                         Text("SE")
-                        Picker("", selection: $se) {
-                            ForEach(["あり", "なし"], id: \.self) { Text("\($0)") }
+                        Picker("", selection: $seEnabled) {
+                            Text("あり").tag(true)
+                            Text("なし").tag(false)
                         }
                         .pickerStyle(.segmented)
                         .frame(width: 100)
-                        
+
                         Spacer()
                             .frame(height: 20)
-                        
+
                         Text("その他")
-                        UnderlineTextFieldStyleComponent(title: nil, placeholder: "その他要望があれば入力してください", inputText: $otherRequest)
-                            .frame(width: otherRequestFormWidth)
-                        
+                        UnderlineTextFieldStyleComponent(placeholder: "その他要望があれば入力してください", inputText: $otherRequest)
+                            .frame(width: geometry.size.width / 1.25)
+
                         Spacer()
                             .frame(height: 20)
-                        
-                        Button{
-                            sendData()
+
+                        Button {
+                            submit()
                         } label: {
                             SmallButtonLabelComponent(text: "提出")
                         }
-                        .alert(isPresented: $showAlert) {
-                            Alert(title: Text("提出エラー"), message: Text(alertMessage), dismissButton: .default(Text("OK")))
-                        }
-                        .navigationDestination(isPresented: $isSubmitted) {
-                            SubmitCompleteView()
-                        }
-                        .onAppear() {
-                            interstitial.loadInterstitial()
-                        }.disabled(!isButtonEnabled)
-                        
+                        .disabled(isSending)
+
                         Spacer()
                             .frame(height: 70)
                     }
-                    if showPicker {
-                        Color.black.opacity(0.3)
-                            .edgesIgnoringSafeArea(.all)
-                            .onTapGesture {
-                                showPicker = false // 背景タップでも閉じられるように
-                            }
-                        if let index = songs.firstIndex(where: { $0.id == selectedSong }) {
-                            VStack(spacing: 20) {
-                                HStack(spacing: 30) {
-                                    Picker("分", selection: $songs[index].minute) {
-                                        ForEach(0 ..< 20, id: \.self) { Text("\($0)分") }
-                                    }
-                                    .pickerStyle(.wheel)
-                                    .frame(width: 100)
-                                    .clipped()
-                                    
-                                    Picker("秒", selection: $songs[index].second) {
-                                        ForEach([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55], id: \.self) { Text("\($0)秒") }
-                                    }
-                                    .pickerStyle(.wheel)
-                                    .frame(width: 100)
-                                    .clipped()
-                                }
-                                Button("完了") {
-                                    withAnimation { // ToDo機能してない
-                                        showPicker = false
-                                    }
-                                }
-                                .frame(width: 60, height: 40)
-                                .shadow(radius: 5)
-                                .background(Color("primaryButtonColor"))
-                                .foregroundColor(.white)
-                                .cornerRadius(10)
-                            }
-                            .frame(width: 300, height: 400)
-                            .background(Color("popupColor"))
-                            .cornerRadius(20)
-                            .shadow(radius: 5)
+
+                    if let index = songs.firstIndex(where: { $0.id == editingSongID }) {
+                        DurationPickerPopup(song: $songs[index]) {
+                            withAnimation { editingSongID = nil }
                         }
                     }
-                    
-                    if isButtonEnabled == false {
-                        Color.black.opacity(0.5)
-                            .edgesIgnoringSafeArea(.all)
-                        ProgressView("Please wait...")
-                    }
-                    if !store.isPurchased {
-                        AdBannerContainerView()
+
+                    if isSending {
+                        LoadingOverlay()
                     }
                 }
                 .hideKeyboardOnTap()
+                .alert("提出エラー", isPresented: $alertMessage.isPresent()) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(alertMessage ?? "")
+                }
+                .navigationDestination(isPresented: $isSubmitted) {
+                    SubmitCompleteView()
+                }
+                .onAppear {
+                    interstitial.load()
+                }
             }
             .navigationTitle("ESを提出する(横画面推奨)")
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
     }
-    
-    func sendData() {
-        guard isButtonEnabled else {
+
+    private func labeledField(_ label: String, placeholder: String, text: Binding<String>, width: CGFloat) -> some View {
+        HStack {
+            Text(label)
+            UnderlineTextFieldStyleComponent(placeholder: placeholder, inputText: text)
+                .frame(width: width)
+        }
+        .padding(.horizontal)
+    }
+
+    // MARK: - Submit
+
+    /// 入力内容の不備があればエラーメッセージを返す
+    private var validationError: String? {
+        if !NetworkManager.shared.isConnected {
+            return "ネットワークに接続されていません"
+        }
+        if live == nil && entryURLText.isBlank {
+            return "応募URLを入力してください"
+        }
+        if bandName.isBlank {
+            return "バンド名を入力してください"
+        }
+        if !songs.contains(where: \.hasTitle) {
+            return "少なくとも1曲は入力してください"
+        }
+        return nil
+    }
+
+    private func submit() {
+        guard !isSending else {
             return
         }
-        
-        isButtonEnabled = false
-        
-        let trimmedEntryURL = entryURLText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedBandName = bandName.trimmingCharacters(in: .whitespacesAndNewlines)
-        
-        guard NetworkManager.shared.isConnected else {
-            alertMessage = "ネットワークに接続されていません"
-            showAlert = true
-            isButtonEnabled = true
+        if let validationError {
+            alertMessage = validationError
             return
         }
-        guard live != nil || !trimmedEntryURL.isEmpty else {
-            alertMessage = "応募URLを入力してください"
-            showAlert = true
-            isButtonEnabled = true
-            return
-        }
-        guard !trimmedBandName.isEmpty else {
-            alertMessage = "バンド名を入力してください"
-            showAlert = true
-            isButtonEnabled = true
-            return
-        }
-        guard songs.contains(where: \.hasTitle) else {
-            alertMessage = "少なくとも1曲は入力してください"
-            showAlert = true
-            isButtonEnabled = true
-            return
-        }
-        
+
         let draft = LiveEntryDraft(
-            bandName: trimmedBandName,
+            bandName: bandName.trimmed,
             members: members,
             songs: songs,
-            seEnabled: se == "あり",
+            seEnabled: seEnabled,
             otherRequest: otherRequest
         )
-        
+
+        isSending = true
         Task {
+            defer { isSending = false }
             do {
-                let targetLive: LiveEvent
-                if let live {
-                    targetLive = live
-                } else {
-                    guard
-                        let url = URL(string: trimmedEntryURL),
-                        let destination = DeepLinkDestination(url: url),
-                        case .entry(let liveID) = destination,
-                        let fetchedLive = try await FirestoreManager.shared.fetchLive(id: liveID)
-                    else {
-                        await MainActor.run {
-                            alertMessage = "応募URLが正しくありません"
-                            showAlert = true
-                            isButtonEnabled = true
-                        }
-                        return
-                    }
-                    
-                    targetLive = fetchedLive
-                }
-                
-                guard !targetLive.name.isEmpty else {
-                    await MainActor.run {
-                        alertMessage = "入力されたライブは存在しません"
-                        showAlert = true
-                        isButtonEnabled = true
-                    }
+                guard let targetLive = try await resolveLive() else {
+                    alertMessage = "応募URLが正しくありません"
                     return
                 }
-                
-                _ = try await FirestoreManager.shared.submitEntry(to: targetLive, draft: draft)
-                
-                await MainActor.run {
-                    if !store.isPurchased {
-                        interstitial.presentInterstitial() // インタースティシャル広告表示
-                    }
-                    isSubmitted = true // SubmitCompleteViewへ遷移
-                    isButtonEnabled = true
+                guard !targetLive.name.isEmpty else {
+                    alertMessage = "入力されたライブは存在しません"
+                    return
                 }
+
+                try await FirestoreManager.shared.submitEntry(to: targetLive, draft: draft)
+
+                if !store.isPurchased {
+                    interstitial.present()
+                }
+                isSubmitted = true
             } catch {
-                await MainActor.run {
-                    alertMessage = "提出失敗：\(error.localizedDescription)"
-                    showAlert = true
-                    isButtonEnabled = true // 提出ボタン使用可能に。
-                }
+                alertMessage = "提出失敗：\(error.localizedDescription)"
             }
+        }
+    }
+
+    /// 提出先のライブ。ディープリンクで開いた場合はそのライブ、手入力の場合は応募URLから取得する。
+    private func resolveLive() async throws -> LiveEvent? {
+        if let live {
+            return live
+        }
+        guard case .entry(let liveID) = DeepLinkDestination(string: entryURLText) else {
+            return nil
+        }
+        return try await FirestoreManager.shared.fetchLive(id: liveID)
+    }
+}
+
+/// 曲の長さ(分・秒)を選ぶポップアップ
+private struct DurationPickerPopup: View {
+    @Binding var song: SongEntry
+    let onClose: () -> Void
+
+    private static let secondOptions = Array(stride(from: 0, to: 60, by: 5))
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.3)
+                .ignoresSafeArea()
+                .onTapGesture(perform: onClose)
+
+            VStack(spacing: 20) {
+                HStack(spacing: 30) {
+                    Picker("分", selection: $song.minute) {
+                        ForEach(0..<20, id: \.self) { Text("\($0)分") }
+                    }
+                    .pickerStyle(.wheel)
+                    .frame(width: 100)
+                    .clipped()
+
+                    Picker("秒", selection: $song.second) {
+                        ForEach(Self.secondOptions, id: \.self) { Text("\($0)秒") }
+                    }
+                    .pickerStyle(.wheel)
+                    .frame(width: 100)
+                    .clipped()
+                }
+
+                Button("完了", action: onClose)
+                    .frame(width: 60, height: 40)
+                    .shadow(radius: 5)
+                    .background(Color.primaryButton)
+                    .foregroundColor(.white)
+                    .cornerRadius(10)
+            }
+            .frame(width: 300, height: 400)
+            .background(Color.popup)
+            .cornerRadius(20)
+            .shadow(radius: 5)
         }
     }
 }
 
 #Preview {
     SubmitFormView()
+        .environmentObject(Store())
 }

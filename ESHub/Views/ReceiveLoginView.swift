@@ -8,103 +8,73 @@
 import SwiftUI
 
 struct ReceiveLoginView: View {
-    @StateObject private var store = Store()
-    @State private var isAuthorized = false
     @State private var authorizedLive: LiveEvent?
-    @State private var showAlert = false
-    @State var manageURLText = ""
-    @State var alertMessage = ""
-    private let spacerHeight: CGFloat = 50
-    
+    @State private var manageURLText = ""
+    @State private var alertMessage: String?
+
     var body: some View {
         NavigationStack {
-            ZStack {
-                Color("backgroundColor")
-                    .edgesIgnoringSafeArea(.all)
+            ScreenContainer {
                 VStack {
                     Spacer()
-                        .frame(height: spacerHeight)
-                    
+                        .frame(height: 50)
+
                     UnderlineTextFieldStyleComponent(title: "管理URL", placeholder: "管理用URLを入力してください", inputText: $manageURLText)
-                    
+
                     Text("ライブ作成完了画面で共有される管理用URLを入力してください")
                         .font(.subheadline)
                         .foregroundColor(.gray)
                         .padding(.horizontal)
-                    
+
                     Spacer()
-                        .frame(height: spacerHeight)
-                    
+                        .frame(height: 50)
+
                     Button {
-                        displayData()
+                        openManagePage()
                     } label: {
                         SmallButtonLabelComponent(text: "表示")
                     }
-                    .alert(isPresented: $showAlert) {
-                        Alert(title: Text("表示エラー"), message: Text(alertMessage), dismissButton: .default(Text("OK")))
-                    }
-                    .navigationDestination(isPresented: $isAuthorized) {
-                        if let authorizedLive {
-                            ReceiveListView(live: authorizedLive)
-                        }
-                    }
-                    
+
                     Spacer()
-                }
-                if !store.isPurchased {
-                    AdBannerContainerView()
                 }
             }
             .hideKeyboardOnTap()
+            .alert("表示エラー", isPresented: $alertMessage.isPresent()) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(alertMessage ?? "")
+            }
+            .navigationDestination(unwrapping: $authorizedLive) { live in
+                ReceiveListView(live: live)
+            }
         }
         .navigationTitle("ESを確認する")
     }
-    private func displayData() {
-        let trimmedManageURL = manageURLText.trimmingCharacters(in: .whitespacesAndNewlines)
-        
+
+    private func openManagePage() {
         guard NetworkManager.shared.isConnected else {
             alertMessage = "ネットワークに接続されていません"
-            showAlert = true
             return
         }
-        guard !trimmedManageURL.isEmpty else {
+        guard !manageURLText.isBlank else {
             alertMessage = "管理URLを入力してください"
-            showAlert = true
             return
         }
-        
+        guard case .manage(let adminToken) = DeepLinkDestination(string: manageURLText) else {
+            alertMessage = "管理URLが正しくありません"
+            return
+        }
+
         Task {
             do {
-                guard
-                    let url = URL(string: trimmedManageURL),
-                    let destination = DeepLinkDestination(url: url),
-                    case .manage(let adminToken) = destination
-                else {
-                    await MainActor.run {
-                        alertMessage = "管理URLが正しくありません"
-                        showAlert = true
-                    }
-                    return
-                }
-                
                 guard let live = try await FirestoreManager.shared.fetchLive(adminToken: adminToken) else {
-                    await MainActor.run {
-                        alertMessage = "入力されたライブは存在しません"
-                        showAlert = true
-                    }
+                    alertMessage = "入力されたライブは存在しません"
                     return
                 }
-                
-                await MainActor.run {
-                    manageURLText = live.manageURL.absoluteString
-                    authorizedLive = live
-                    isAuthorized = true
-                }
+                manageURLText = live.manageURL.absoluteString
+                authorizedLive = live
             } catch {
-                await MainActor.run {
-                    alertMessage = "表示失敗：\(error.localizedDescription)"
-                    showAlert = true
-                }
+                alertMessage = "表示失敗：\(error.localizedDescription)"
             }
         }
     }
@@ -112,4 +82,5 @@ struct ReceiveLoginView: View {
 
 #Preview {
     ReceiveLoginView()
+        .environmentObject(Store())
 }

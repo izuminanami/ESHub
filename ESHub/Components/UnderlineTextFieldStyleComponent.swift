@@ -7,34 +7,27 @@
 
 import SwiftUI
 
-public struct UnderlineTextFieldStyleComponent: View {
-    private var title: String?
-    private var placeholder: String
-    @Binding private var inputText: String
+struct UnderlineTextFieldStyleComponent: View {
+    var title: String? = nil
+    let placeholder: String
+    @Binding var inputText: String
 
-    public init(title: String?, placeholder: String, inputText: Binding<String>) {
-        self.title = title
-        self.placeholder = placeholder
-        self._inputText = inputText
-    }
-    
-    public var body: some View {
+    var body: some View {
         VStack(alignment: .leading) {
-            if let title = title {
+            if let title {
                 Text(title)
                     .font(.title2)
-                    .foregroundColor(Color("textColor"))
+                    .foregroundColor(.text)
                     .padding(.leading)
             }
-                
+
             TextField(placeholder, text: $inputText)
                 .padding(.vertical, 8)
-                .overlay(
+                .overlay(alignment: .bottom) {
                     Rectangle()
                         .frame(height: 1)
-                        .foregroundColor(Color("textColor")),
-                    alignment: .bottom
-                )
+                        .foregroundColor(.text)
+                }
         }
         .padding(.horizontal)
     }

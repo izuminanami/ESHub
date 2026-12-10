@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ReceiveDetailView: View {
     let entry: LiveEntry
+    @State private var stagePlotImage: UIImage?
 
     var body: some View {
         GeometryReader { geometry in
@@ -94,6 +95,20 @@ struct ReceiveDetailView: View {
                         }
                     }
 
+                    if let stagePlot = entry.stagePlot {
+                        section("セット図") {
+                            StagePlotCanvas(plot: stagePlot)
+                                .frame(width: min(geometry.size.width * 0.9, 700))
+                            Button {
+                                stagePlotImage = renderStagePlotImage(stagePlot)
+                            } label: {
+                                Text("画像で共有する")
+                            }
+                            .foregroundColor(.primaryButton)
+                            .padding(.top, 5)
+                        }
+                    }
+
                     section("SE") {
                         Text(entry.seEnabled ? "あり" : "なし")
                     }
@@ -117,9 +132,33 @@ struct ReceiveDetailView: View {
                         .frame(height: 70)
                 }
             }
+            .sheet(isPresented: $stagePlotImage.isPresent()) {
+                if let stagePlotImage {
+                    ShareSheet(activityItems: [stagePlotImage])
+                }
+            }
             .navigationTitle("バンド詳細(横画面推奨)")
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
+    }
+
+    /// PAや照明スタッフに渡せるよう、バンド名付きのセット図を画像にする
+    @MainActor
+    private func renderStagePlotImage(_ stagePlot: StagePlot) -> UIImage? {
+        let content = VStack(spacing: 8) {
+            Text(entry.bandName)
+                .font(.title3)
+                .foregroundColor(.black)
+            StagePlotCanvas(plot: stagePlot)
+        }
+        .padding()
+        .frame(width: 800)
+        .background(Color.white)
+        .environment(\.colorScheme, .light)
+
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 2
+        return renderer.uiImage
     }
 
     /// 見出し + 内容のブロック

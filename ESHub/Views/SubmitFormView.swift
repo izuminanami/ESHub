@@ -16,6 +16,8 @@ struct SubmitFormView: View {
     @State private var members = BandMember.defaultLineup
     @State private var seEnabled = true
     @State private var otherRequest = ""
+    @State private var stagePlot: StagePlot?
+    @State private var isEditingStagePlot = false
     @State private var editingSongID: UUID? // 時間ピッカーで編集中の曲
     @State private var alertMessage: String?
     @State private var isSending = false // 提出ボタン連打対策
@@ -106,7 +108,7 @@ struct SubmitFormView: View {
                             .padding(.horizontal)
                         }
 
-                        // ToDo: セット図を実装
+                        stagePlotSection(width: formWidth)
 
                         Spacer()
                             .frame(height: 20)
@@ -162,6 +164,11 @@ struct SubmitFormView: View {
                 .onAppear {
                     interstitial.load()
                 }
+                .sheet(isPresented: $isEditingStagePlot) {
+                    StagePlotEditorView(plot: stagePlot ?? .standard) { edited in
+                        stagePlot = edited.isEmpty ? nil : edited
+                    }
+                }
             }
             .navigationTitle("ESを提出する(横画面推奨)")
             .frame(width: geometry.size.width, height: geometry.size.height)
@@ -175,6 +182,40 @@ struct SubmitFormView: View {
                 .frame(width: width)
         }
         .padding(.horizontal)
+    }
+
+    // MARK: - Stage Plot
+
+    /// セット図(任意)の作成・プレビュー
+    @ViewBuilder
+    private func stagePlotSection(width: CGFloat) -> some View {
+        Spacer()
+            .frame(height: 20)
+
+        Text("セット図")
+        Text("楽器・アンプの配置がある場合のみ作成してください")
+            .font(.subheadline)
+            .foregroundColor(.gray)
+
+        if let stagePlot {
+            StagePlotCanvas(plot: stagePlot)
+                .frame(width: width)
+                .padding(.top, 5)
+                .onTapGesture { isEditingStagePlot = true }
+
+            HStack(spacing: 30) {
+                Button("編集する") { isEditingStagePlot = true }
+                Button("削除する") { self.stagePlot = nil }
+            }
+            .foregroundColor(.primaryButton)
+            .padding(.top, 5)
+        } else {
+            Button("セット図を作成する") {
+                isEditingStagePlot = true
+            }
+            .foregroundColor(.primaryButton)
+            .padding(.top, 5)
+        }
     }
 
     // MARK: - Submit
@@ -210,7 +251,8 @@ struct SubmitFormView: View {
             members: members,
             songs: songs,
             seEnabled: seEnabled,
-            otherRequest: otherRequest
+            otherRequest: otherRequest,
+            stagePlot: stagePlot
         )
 
         isSending = true

@@ -15,6 +15,7 @@ struct LiveEntryDraft: Hashable {
     var songs: [SongEntry]
     var seEnabled: Bool
     var otherRequest: String
+    var stagePlot: StagePlot?
 
     var validSongs: [SongEntry] {
         songs.filter(\.hasTitle)
@@ -25,7 +26,7 @@ struct LiveEntryDraft: Hashable {
     }
 
     var firestoreData: [String: Any] {
-        [
+        var data: [String: Any] = [
             "bandName": bandName.trimmed,
             "members": members.map(\.firestoreData),
             "songs": validSongs.enumerated().map { index, song in
@@ -36,6 +37,10 @@ struct LiveEntryDraft: Hashable {
             "totalDurationSeconds": totalDurationSeconds,
             "createdAt": FieldValue.serverTimestamp()
         ]
+        if let stagePlot, !stagePlot.isEmpty {
+            data["stagePlot"] = stagePlot.firestoreData
+        }
+        return data
     }
 }
 
@@ -48,6 +53,7 @@ struct LiveEntry: Identifiable, Hashable {
     let seEnabled: Bool
     let otherRequest: String
     let totalDurationSeconds: Int
+    let stagePlot: StagePlot?
     let createdAt: Date?
 
     init(
@@ -58,6 +64,7 @@ struct LiveEntry: Identifiable, Hashable {
         seEnabled: Bool,
         otherRequest: String,
         totalDurationSeconds: Int,
+        stagePlot: StagePlot? = nil,
         createdAt: Date?
     ) {
         self.id = id
@@ -67,6 +74,7 @@ struct LiveEntry: Identifiable, Hashable {
         self.seEnabled = seEnabled
         self.otherRequest = otherRequest
         self.totalDurationSeconds = totalDurationSeconds
+        self.stagePlot = stagePlot
         self.createdAt = createdAt
     }
 
@@ -79,6 +87,7 @@ struct LiveEntry: Identifiable, Hashable {
             seEnabled: draft.seEnabled,
             otherRequest: draft.otherRequest.trimmed,
             totalDurationSeconds: draft.totalDurationSeconds,
+            stagePlot: draft.stagePlot?.isEmpty == false ? draft.stagePlot : nil,
             createdAt: createdAt
         )
     }
@@ -107,6 +116,7 @@ struct LiveEntry: Identifiable, Hashable {
             seEnabled: data["seEnabled"] as? Bool ?? false,
             otherRequest: data["otherRequest"] as? String ?? "",
             totalDurationSeconds: data["totalDurationSeconds"] as? Int ?? songs.reduce(0) { $0 + $1.durationInSeconds },
+            stagePlot: StagePlot(data: data["stagePlot"] as? [[String: Any]]),
             createdAt: (data["createdAt"] as? Timestamp)?.dateValue()
         )
     }

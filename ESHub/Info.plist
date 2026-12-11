@@ -25,6 +25,8 @@
 	<string>$(GAD_BANNER_AD_UNIT_ID)</string>
 	<key>GADInterstitialAdUnitID</key>
 	<string>$(GAD_INTERSTITIAL_AD_UNIT_ID)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>SKAdNetworkIdentifier</key>
 	<string>cstr6suwn9.skadnetwork</string>
 </dict>

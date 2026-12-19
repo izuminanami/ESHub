@@ -1,0 +1,64 @@
+rules_version = '2';
+
+// ESHub Firestore セキュリティルール（段階1: 公開済みアプリ v3.0.x と互換）
+// 移行計画は docs/firestore-security.md を参照。
+//
+// アプリのアクセスパターン（v3.0.x / main 共通）
+// - lives:   create / get(ID) / list(normalizedName か adminToken の等値検索, limit 1)
+// - entries: create(addDocument) / list(order by createdAt)
+// update と delete はどのバージョンも使っていないため禁止する。
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isStringWithin(value, minSize, maxSize) {
+      return value is string && value.size() >= minSize && value.size() <= maxSize;
+    }
+
+    function isListWithin(value, maxSize) {
+      return value is list && value.size() <= maxSize;
+    }
+
+    function isValidLive(data) {
+      return data.keys().hasAll(['name', 'normalizedName', 'createdAt'])
+        && data.keys().hasOnly(['name', 'normalizedName', 'adminToken', 'watchWord', 'createdAt'])
+        && isStringWithin(data.name, 1, 200)
+        && isStringWithin(data.normalizedName, 1, 200)
+        && (!('adminToken' in data) || (data.adminToken is string && data.adminToken.matches('^[0-9a-f]{32}$')))
+        && (!('watchWord' in data) || isStringWithin(data.watchWord, 0, 200))
+        && data.createdAt == request.time;
+    }
+
+    function isValidEntry(data) {
+      return data.keys().hasAll(['bandName', 'members', 'songs', 'seEnabled', 'otherRequest', 'totalDurationSeconds', 'createdAt'])
+        && data.keys().hasOnly(['bandName', 'members', 'songs', 'seEnabled', 'otherRequest', 'totalDurationSeconds', 'createdAt', 'stagePlot'])
+        && isStringWithin(data.bandName, 0, 200)
+        && isListWithin(data.members, 50)
+        && isListWithin(data.songs, 50)
+        && data.seEnabled is bool
+        && isStringWithin(data.otherRequest, 0, 5000)
+        && data.totalDurationSeconds is int
+        && data.totalDurationSeconds >= 0
+        && (!('stagePlot' in data) || isListWithin(data.stagePlot, 200))
+        && data.createdAt == request.time;
+    }
+
+    match /lives/{liveId} {
+      allow get: if true;
+      // v3.0.x は名前重複チェックと管理URLの照合に limit(1) の等値検索を使う。
+      // 一括取得（limit なし・大きな limit）は拒否する。
+      allow list: if request.query.limit <= 1;
+      allow create: if isValidLive(request.resource.data);
+      allow update, delete: if false;
+
+      match /entries/{entryId} {
+        // TODO(段階3): 主催者だけが読めるようにする（匿名認証が必要）
+        allow read: if true;
+        allow create: if exists(/databases/$(database)/documents/lives/$(liveId))
+          && isValidEntry(request.resource.data);
+        allow update, delete: if false;
+      }
+    }
+
+    // 上記以外のパスは既定で拒否される。
+  }
+}
